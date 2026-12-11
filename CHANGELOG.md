@@ -1,5 +1,20 @@
 # Histórico de versões
 
+## 1.2.1 — 11/12/2026
+
+### Corrigido
+- Tempo numérico abaixo de 1 s no `cortes.json` era lido como fração de dia (0,48 virava 11h31). Número agora é sempre segundo; a fração de dia do Excel só vale na leitura das planilhas.
+- `fila.py`: depois de reiniciar, outro programa com o mesmo PID fazia a fila parecer "rodando". A fila agora confere também o início do processo.
+- `fila.py`: se transcrever, planilha, editar ou finalizar falhar, as etapas seguintes do mesmo episódio ficam "pulado" em vez de rodar sobre dados incompletos.
+- `limpeza.py`: lista o que não conseguiu apagar (arquivo aberto) em vez de dizer que apagou.
+
+### Adicionado
+- `sistema/testes/test_basico.py`: testes de tempos, bordas e fila.
+
+### Removido
+- `sistema/amostra.py` e `sistema/lote_analise.py`, sem uso (substituídos por `amostra_trecho.py` e pela fila).
+
+
 ## 1.2.0 — 26/11/2026 (em relação à 1.1.0)
 
 ### Adicionado

@@ -68,10 +68,15 @@ def secs(t):
     if isinstance(t, datetime.time): return t.hour*3600 + t.minute*60 + t.second + t.microsecond/1e6
     if isinstance(t, datetime.timedelta): return t.total_seconds()
     if isinstance(t, datetime.datetime): return t.hour*3600 + t.minute*60 + t.second + t.microsecond/1e6
-    if isinstance(t, (int, float)): return float(t)*86400 if float(t) < 1 else float(t)
+    if isinstance(t, (int, float)): return float(t)   # número é sempre segundo (fração de dia do Excel: secs_planilha)
     p = [float(x) for x in str(t).split(':')]
     while len(p) < 3: p.insert(0, 0)
     return p[0]*3600 + p[1]*60 + p[2]
+
+def secs_planilha(v):
+    """Célula lida do Excel: número entre 0 e 1 é fração de dia (0,5 = 12:00:00); o resto vai para secs()."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and 0 < float(v) < 1: return float(v) * 86400
+    return secs(v)
 
 def hms(s):
     s = int(round(s or 0)); return f'{s//3600}:{s%3600//60:02d}:{s%60:02d}'
@@ -163,6 +168,23 @@ def processo_vivo(pid):
             return str(pid) in subprocess.run(['tasklist', '/FI', f'PID eq {pid}', '/NH'], capture_output=True, text=True).stdout
         os.kill(int(pid), 0); return True
     except (OSError, ValueError): return False
+
+def processo_inicio(pid):
+    """Marca de início do processo (para não confundir com outro que herdou o mesmo PID); None se não der para saber."""
+    try:
+        if os.name == 'nt':
+            import ctypes
+            k = ctypes.windll.kernel32; h = k.OpenProcess(0x1000, False, int(pid))
+            if not h: return None
+            try:
+                t = [ctypes.c_ulonglong() for _ in range(4)]
+                return t[0].value if k.GetProcessTimes(h, *[ctypes.byref(x) for x in t]) else None
+            finally: k.CloseHandle(h)
+        if os.path.exists(f'/proc/{int(pid)}/stat'):
+            return int(open(f'/proc/{int(pid)}/stat').read().rsplit(')', 1)[1].split()[19])
+        r = subprocess.run(['ps', '-o', 'lstart=', '-p', str(int(pid))], capture_output=True, text=True)
+        return r.stdout.strip() or None
+    except (OSError, ValueError, IndexError): return None
 
 def manter_acordado():
     """Impede a suspensão por inatividade enquanto a fila roda (não impede fechar a tampa nem desligar).

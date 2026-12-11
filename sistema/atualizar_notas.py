@@ -4,7 +4,7 @@
 # Uso: python atualizar_notas.py
 import os, re, json, glob
 import openpyxl
-from comum import COFRE, episodios, video_de, planilha_de, duracao, hms, secs
+from comum import COFRE, episodios, video_de, planilha_de, duracao, hms, secs_planilha as secs   # aqui só se lê planilha do Excel
 
 INI, FIM = '%% AUTO: início — gerado por _sistema/atualizar_notas.py; edite fora deste bloco %%', '%% AUTO: fim %%'
 ROTULO = {'aguardando-analise': '1 · aguardando análise', 'analisado': '2 · analisado', 'reeditar': '2 · planilha nova, reeditar',

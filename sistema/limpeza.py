@@ -34,12 +34,14 @@ if __name__ == '__main__':
     c = achar(); apagar = sys.argv[sys.argv.index('--apagar') + 1].split(',') if '--apagar' in sys.argv else []
     desconhecidas = [k for k in apagar if k not in c]
     if desconhecidas: print('Categoria desconhecida:', ', '.join(desconhecidas)); sys.exit(1)
-    total = 0
+    total = 0; falhas = []
     for k, itens in c.items():
         t = sum(tamanho(p) for p in itens); total += t
         print(f'\n[{k}] {len(itens)} itens · {t / 1e6:,.0f} MB' + ('  → APAGANDO' if k in apagar else ''))
         for p in itens:
             print(f'   {tamanho(p) / 1e6:8,.1f} MB  {os.path.relpath(p, COFRE)}')
             if k in apagar:
-                shutil.rmtree(p, ignore_errors=True) if os.path.isdir(p) else os.remove(p)
+                try: shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
+                except OSError as e: falhas.append(f'{os.path.relpath(p, COFRE)} ({e.strerror})')
     print(f'\nTotal listado: {total / 1e6:,.0f} MB.' + (' Nada foi apagado.' if not apagar else ' Apagado: ' + ', '.join(apagar) + '.'))
+    if falhas: print('NÃO apagado (arquivo aberto ou sem permissão):\n   ' + '\n   '.join(falhas)); sys.exit(1)

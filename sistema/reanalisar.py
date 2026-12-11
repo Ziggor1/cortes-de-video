@@ -4,7 +4,7 @@
 # A planilha anterior vai para _analise/planilhas_antigas/; a nova sai com o mesmo nome.
 import os, sys, json, shutil, datetime
 import openpyxl
-from comum import planilha_de, secs, log
+from comum import planilha_de, secs_planilha, log
 import planilha
 
 CAMPOS = {'Categoria': 'categoria', 'Título / Tema': 'tema', 'Gancho': 'gancho', 'Autossuf.': 'autossuf', 'Emoção': 'emocao',
@@ -22,7 +22,7 @@ def para_json(xl):
         if not r or not isinstance(r[0], (int, float)) or r[cab.index('Início')] is None: continue
         d = dict(zip(cab, r))
         c = {CAMPOS[k]: d.get(k) for k in CAMPOS if k in d}
-        c['inicio'] = hmsf(secs(d['Início'])); c['fim'] = hmsf(secs(d['Fim']))
+        c['inicio'] = hmsf(secs_planilha(d['Início'])); c['fim'] = hmsf(secs_planilha(d['Fim']))
         for k in ('gancho', 'autossuf', 'emocao', 'frase', 'em_alta'): c[k] = int(c.get(k) or 0)
         cortes.append(c)
     return dict(titulo=titulo, arquivo=os.path.basename(xl), cortes=cortes)

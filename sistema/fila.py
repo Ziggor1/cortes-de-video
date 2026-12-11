@@ -9,9 +9,10 @@
 # "criar" acrescenta "notas" no fim. Uma fila com itens pendentes só é trocada com --substituir.
 # Em "finalizar --refazer" a fila usa --refazer-desde <criação da fila>: o que já foi refeito não é refeito de novo.
 import os, sys, json, time, subprocess, datetime
-from comum import AQUI, CONFIG, PY, processo_vivo, manter_acordado, aplicar_limites
+from comum import AQUI, CONFIG, PY, processo_vivo, processo_inicio, manter_acordado, aplicar_limites
 
 EST = os.path.join(AQUI, '_logs', 'fila_estado.json'); LOG = os.path.join(AQUI, '_logs', 'fila.txt')
+BASE = {'transcrever', 'planilha', 'editar', 'finalizar'}   # se uma destas falha, as seguintes do mesmo episódio são puladas
 ETAPAS = {'transcrever': 'transcrever.py', 'sinais': 'sinais.py', 'youtube': 'youtube.py', 'momentos': 'momentos.py', 'triagem': 'triagem_llm.py', 'juiz': 'juiz_llm.py',
           'planilha': 'planilha.py', 'editar': 'editar.py',
           'finalizar': 'finalizar.py', 'conferir': 'conferir.py', 'publicacao': 'publicacao.py', 'notas': 'atualizar_notas.py'}
@@ -26,14 +27,18 @@ def gravar(e):
 def marca(t):
     s = agora() + ' ' + t; print(s, flush=True); open(LOG, 'a', encoding='utf-8').write(s + '\n')
 
-def vivo(pid): return processo_vivo(pid)
+def vivo(e):
+    # depois de reiniciar, outro programa pode ter recebido o mesmo PID: confere também o início do processo
+    pid = e.get('pid') if e else None
+    if not processo_vivo(pid): return False
+    return e.get('pid_inicio') is None or processo_inicio(pid) == e['pid_inicio']
 
 def nome(i): return i['etapa'] + (' · ' + os.path.basename(i['pasta']) if i['pasta'] else '') + (' ' + ' '.join(i['flags']) if i['flags'] else '')
 
 def status():
     e = ler()
     if not e: print('Não há fila.'); return 0
-    falta = [i for i in e['itens'] if i['status'] != 'feito']; rodando = vivo(e.get('pid'))
+    falta = [i for i in e['itens'] if i['status'] != 'feito']; rodando = vivo(e)
     estado = 'RODANDO' if rodando else 'CONCLUÍDA' if not falta else 'INTERROMPIDA' if any(i['status'] in ('rodando', 'feito') for i in e['itens']) else 'CRIADA (não iniciada)'
     print(f"Fila de {e['criada_em']}: {estado} — {len(e['itens']) - len(falta)}/{len(e['itens'])} itens feitos")
     for i in e['itens']:
@@ -62,15 +67,18 @@ def criar(args):
 def rodar():
     e = ler()
     if not e: print('Não há fila. Use "criar".'); return 1
-    if vivo(e.get('pid')): print('A fila já está rodando (PID', str(e['pid']) + ').'); return 1
+    if vivo(e): print('A fila já está rodando (PID', str(e['pid']) + ').'); return 1
     retomada = any(i['status'] in ('rodando', 'feito', 'erro') for i in e['itens'])
-    e['pid'] = os.getpid(); gravar(e); marca('FILA RETOMADA' if retomada else 'FILA INICIADA')
+    e['pid'] = os.getpid(); e['pid_inicio'] = processo_inicio(os.getpid()); gravar(e); marca('FILA RETOMADA' if retomada else 'FILA INICIADA')
     liberar = manter_acordado()   # impede a suspensão por inatividade enquanto a fila roda (Windows, macOS e Linux)
     lim = aplicar_limites()       # prioridade baixa e parte dos núcleos (temperatura); as etapas herdam
     if lim: marca('limites de carga: ' + ', '.join(lim))
     env = dict(os.environ, PYTHONIOENCODING='utf-8')
+    bloqueadas = set()
     for i in e['itens']:
         if i['status'] == 'feito': continue
+        if i['pasta'] in bloqueadas:
+            i.update(status='pulado', fim=agora()); gravar(e); marca('PULADO (etapa anterior falhou) ' + nome(i)); continue
         flags = list(i['flags'])
         if i['etapa'] == 'finalizar' and '--refazer' in flags:
             flags.remove('--refazer'); flags += ['--refazer-desde', str(e['criada'])]
@@ -82,8 +90,9 @@ def rodar():
             f.write(f'\n===== {agora()} · fila =====\n'); f.flush()
             r = subprocess.run(cmd, cwd=AQUI, stdout=f, stderr=subprocess.STDOUT, env=env)
         i.update(status='feito' if r.returncode == 0 else 'erro', codigo=r.returncode, fim=agora()); gravar(e)
+        if r.returncode != 0 and i['etapa'] in BASE and i['pasta']: bloqueadas.add(i['pasta'])
         marca(('terminou ' if r.returncode == 0 else f'ERRO (código {r.returncode}) em ') + nome(i))
-    erros = [nome(i) for i in e['itens'] if i['status'] == 'erro']
+    erros = [nome(i) for i in e['itens'] if i['status'] in ('erro', 'pulado')]
     e['pid'] = None; gravar(e); marca('FILA CONCLUIDA' + (' COM ERROS: ' + '; '.join(erros) if erros else ''))
     liberar()
     return 1 if erros else 0

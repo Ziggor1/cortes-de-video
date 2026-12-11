@@ -3,7 +3,7 @@
 #   --plano  só mostra o que seria feito, sem gerar arquivos.
 import os, re, sys, json, datetime, unicodedata
 import openpyxl
-from comum import pasta_tipo, PREFIXO_TIPO, FF, CONFIG, sp, duracao, secs, hms, limpar, video_de, planilha_de, log, encoder
+from comum import pasta_tipo, PREFIXO_TIPO, FF, CONFIG, sp, duracao, secs, secs_planilha, hms, limpar, video_de, planilha_de, log, encoder
 
 def vf_vert(zoom=1.0):
     """Vertical 1080x1920: fundo desfocado + o vídeo no meio. zoom > 1 corta as laterais e o vídeo ocupa mais a tela
@@ -44,7 +44,7 @@ def ler_planilha(xl, D):
     itens = []
     for r in ws.iter_rows(min_row=3, values_only=True):
         if not isinstance(r[0], (int, float)) or g(r, 'Início') is None: continue
-        itens.append(dict(n=int(r[0]), cat=str(g(r, 'Categoria')), ini=secs(g(r, 'Início')), fim=min(secs(g(r, 'Fim')), D),
+        itens.append(dict(n=int(r[0]), cat=str(g(r, 'Categoria')), ini=secs_planilha(g(r, 'Início')), fim=min(secs_planilha(g(r, 'Fim')), D),
                           tit=g(r, 'Título / Tema'), obs=str(g(r, 'Observação') or ''), nota=g(r, 'Nota'),
                           t1=g(r, 'Título 1'), t2=g(r, 'Título 2'), t3=g(r, 'Título 3'), capa=g(r, 'Texto da capa'),
                           primeira=g(r, 'Primeira frase')))
